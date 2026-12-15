@@ -1,0 +1,28 @@
+services:
+  - type: keyvalue
+    name: smart-inventory-redis
+    region: oregon
+    plan: free
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+  - type: web
+    name: smart-inventory-management-system
+    runtime: node
+    region: oregon
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTO_SEED
+        value: "true"
+      - key: RESERVATION_TTL_SECONDS
+        value: "900"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: smart-inventory-redis
+          property: connectionString

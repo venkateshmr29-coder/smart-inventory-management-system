@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Inventory Management System — Redis NoSQL</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">R</div>
+        <div>
+          <h1>Smart Inventory Management System</h1>
+          <p class="brand-sub">NoSQL Architecture Powered by Redis (Hashes, Sets, Sorted Sets, Streams, Pub/Sub &amp; TTL)</p>
+        </div>
+      </div>
+      <div class="topbar-meta">
+        <span id="engineBadge" class="pill pill-neutral">Connecting...</span>
+        <span id="sseBadge" class="pill pill-live">● Pub/Sub Live</span>
+        <button id="btnResetDemo" class="btn btn-ghost btn-sm" title="Reset and reseed sample dataset">Reset Demo</button>
+      </div>
+    </header>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="overview">Overview &amp; Analytics</button>
+      <button class="tab-btn" data-tab="catalog">Inventory Catalog</button>
+      <button class="tab-btn" data-tab="reservations">TTL Reservations</button>
+      <button class="tab-btn" data-tab="forecast">Forecasting &amp; Stream Log</button>
+      <button class="tab-btn" data-tab="inspector">Redis NoSQL Inspector</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- OVERVIEW TAB -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>Warehouse Distribution</h2>
+              <span class="redis-tag">SET inv:wh:*</span>
+            </div>
+            <div id="warehouseTableWrap" class="table-wrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Real-Time Redis Pub/Sub Alerts</h2>
+              <span class="redis-tag">PUBLISH inv:alerts</span>
+            </div>
+            <div id="alertFeed" class="alert-feed"></div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>Top Moving SKUs (Turnover Velocity)</h2>
+              <span class="redis-tag">ZREVRANGE inv:z:turnover</span>
+            </div>
+            <div id="topMoversWrap" class="table-wrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Highest Valued SKUs</h2>
+              <span class="redis-tag">ZREVRANGE inv:z:value</span>
+            </div>
+            <div id="topValuedWrap" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CATALOG TAB -->
+      <section id="tab-catalog" class="tab-panel">
+        <div class="toolbar">
+          <div class="toolbar-filters">
+            <input id="filterSearch" type="search" placeholder="Search SKU, name, bin..." />
+            <select id="filterCategory"><option value="ALL">All Categories</option></select>
+            <select id="filterWarehouse"><option value="ALL">All Warehouses</option></select>
+            <select id="filterStatus">
+              <option value="ALL">All Statuses</option>
+              <option value="HEALTHY">Healthy</option>
+              <option value="LOW_STOCK">Low Stock</option>
+              <option value="OUT_OF_STOCK">Out of Stock</option>
+              <option value="OVERSTOCK">Overstock</option>
+            </select>
+            <select id="filterSort">
+              <option value="sku:asc">Sort: SKU (A-Z)</option>
+              <option value="available:asc">Available (Low → High)</option>
+              <option value="available:desc">Available (High → Low)</option>
+              <option value="value:desc">Valuation (High → Low)</option>
+              <option value="turnover:desc">Turnover (High → Low)</option>
+            </select>
+          </div>
+          <div class="toolbar-actions">
+            <button id="btnOpenTransfer" class="btn btn-secondary">Transfer Stock</button>
+            <button id="btnOpenCreateSku" class="btn btn-primary">+ Add SKU</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div id="catalogTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- RESERVATIONS TAB -->
+      <section id="tab-reservations" class="tab-panel">
+        <div class="two-col-asym">
+          <div class="card">
+            <div class="card-header">
+              <h2>Create TTL Stock Reservation</h2>
+              <span class="redis-tag">SET inv:res:* EX</span>
+            </div>
+            <form id="reservationForm" class="stack-form">
+              <label>
+                SKU
+                <select id="resSkuSelect" required></select>
+              </label>
+              <div class="form-row">
+                <label>
+                  Quantity
+                  <input id="resQty" type="number" min="1" value="2" required />
+                </label>
+                <label>
+                  TTL (seconds)
+                  <input id="resTtl" type="number" min="5" max="86400" value="120" required />
+                </label>
+              </div>
+              <label>
+                Order Reference
+                <input id="resOrderId" type="text" placeholder="ORD-1001" />
+              </label>
+              <button type="submit" class="btn btn-primary">Reserve Stock Atomically</button>
+            </form>
+
+            <hr class="divider" />
+            <div class="race-box">
+              <h3>Atomic Concurrency / Oversell Guard</h3>
+              <p class="muted">Fires 8 parallel reservation requests for 2 units each against the selected SKU to prove Redis atomic locking prevents overselling.</p>
+              <button id="btnSimulateRace" class="btn btn-secondary btn-sm">Run Parallel Race Test</button>
+              <pre id="raceOutput" class="code-box hidden"></pre>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Active Stock Holds (Live TTL Countdown)</h2>
+              <span class="redis-tag">ZSET inv:z:res_expiry</span>
+            </div>
+            <div id="reservationsTableWrap" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FORECAST & MOVEMENTS TAB -->
+      <section id="tab-forecast" class="tab-panel">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-header">
+            <h2>Smart Demand Forecast &amp; Reorder Recommendations</h2>
+            <span class="redis-tag">Stream Analytics + Lead Time</span>
+          </div>
+          <div id="forecastSummaryBar" class="mini-stats"></div>
+          <div id="forecastTableWrap" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Immutable Movement Audit Log</h2>
+            <div class="inline-controls">
+              <select id="movementTypeFilter">
+                <option value="ALL">All Event Types</option>
+                <option value="STOCK_IN">STOCK_IN</option>
+                <option value="STOCK_OUT">STOCK_OUT</option>
+                <option value="ADJUST">ADJUST</option>
+                <option value="RESERVE">RESERVE</option>
+                <option value="RESERVATION_COMMITTED">RESERVATION_COMMITTED</option>
+                <option value="RESERVATION_RELEASED">RESERVATION_RELEASED</option>
+                <option value="RESERVATION_EXPIRED">RESERVATION_EXPIRED</option>
+                <option value="SKU_CREATED">SKU_CREATED</option>
+              </select>
+              <span class="redis-tag">XREVRANGE inv:stream:movements</span>
+            </div>
+          </div>
+          <div id="movementsTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- REDIS INSPECTOR TAB -->
+      <section id="tab-inspector" class="tab-panel">
+        <div class="two-col-asym">
+          <div class="card">
+            <div class="card-header">
+              <h2>Redis Keyspace Browser</h2>
+              <button id="btnRefreshKeys" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+            <div class="inline-controls" style="margin-bottom: 10px;">
+              <input id="redisPatternInput" type="text" value="inv:*" placeholder="Pattern (e.g. inv:sku:*)" />
+              <button id="btnFilterKeys" class="btn btn-secondary btn-sm">Scan</button>
+            </div>
+            <div id="redisKeysList" class="key-list"></div>
+          </div>
+
+          <div class="stack-col">
+            <div class="card">
+              <div class="card-header">
+                <h2 id="inspectedKeyTitle">Select a Redis Key to Inspect</h2>
+                <span id="inspectedKeyMeta" class="redis-tag">hash / set / zset / stream</span>
+              </div>
+              <pre id="inspectedKeyBody" class="code-box tall">Click any key on the left to inspect its live Redis NoSQL representation.</pre>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Read-Only Redis CLI Console</h2>
+                <span class="redis-tag">Interactive Query</span>
+              </div>
+              <div class="preset-chips">
+                <button class="chip" data-cmd="DBSIZE">DBSIZE</button>
+                <button class="chip" data-cmd="SMEMBERS inv:low_stock">SMEMBERS inv:low_stock</button>
+                <button class="chip" data-cmd="ZREVRANGE inv:z:turnover 0 4 WITHSCORES">Top Turnover ZSet</button>
+                <button class="chip" data-cmd="ZRANGEBYSCORE inv:z:stock_qty -inf 20 WITHSCORES">Low Qty ZRange</button>
+                <button class="chip" data-cmd="HGETALL inv:sku:IOT-SNS-101">HGETALL IOT-SNS-101</button>
+                <button class="chip" data-cmd="XREVRANGE inv:stream:movements + - COUNT 5">Latest 5 Stream Events</button>
+              </div>
+              <form id="redisCliForm" class="inline-controls" style="margin-top: 10px;">
+                <input id="redisCliInput" type="text" placeholder="e.g. HGETALL inv:sku:IOT-SNS-101" />
+                <button type="submit" class="btn btn-primary btn-sm">Execute</button>
+              </form>
+              <pre id="redisCliOutput" class="code-box" style="margin-top: 10px;">Ready.</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Action</h3>
+        <button id="modalClose" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
